@@ -13,7 +13,7 @@
           :disable-transitions="true"
           :key="item.value + ''"
           :index="index"
-          :type="item.elTagType"
+          :type="semanticTagType(item)"
           :class="item.elTagClass"
         >{{ item.label + " " }}</el-tag>
       </template>
@@ -77,6 +77,16 @@ function handleArray(array) {
 
 function isValueMatch(itemValue) {
   return values.value.some(val => val == itemValue)
+}
+
+/** 按字典文案映射语义色：正常/成功=绿，异常/停用=红，待处理=橙 */
+function semanticTagType(item) {
+  const label = String(item.label || '')
+  if (/正常|启用|成功|是|在线|有效|已通过|已发布|已完成|上线/.test(label)) return 'success'
+  if (/停用|禁用|异常|失败|否|离线|无效|未通过|驳回|强退/.test(label)) return 'danger'
+  if (/待|警告|暂停|草稿|过期|提醒/.test(label)) return 'warning'
+  if (/正常|启用|成功/.test(String(item.value || ''))) return 'success'
+  return item.elTagType || 'info'
 }
 </script>
 

@@ -8,14 +8,37 @@ const toggleDark = useToggle(isDark)
 
 const { sideTheme, showSettings, navType, tagsView, tagsViewPersist, tagsIcon, tagsViewStyle, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent } = defaultSettings
 
-const storageSetting = JSON.parse(localStorage.getItem('layout-setting')) || ''
+/**
+ * 现代化主题迁移：切换到蓝灰双面板主题。
+ * 只迁移一次，之后用户在「布局设置」里的自定义仍然会被保留。
+ */
+const MODERN_THEME_VERSION = 'modern-v2'
+const LAYOUT_SETTING_KEY = 'layout-setting'
+let storageSetting = {}
+try {
+  storageSetting = JSON.parse(localStorage.getItem(LAYOUT_SETTING_KEY)) || {}
+} catch (e) {
+  storageSetting = {}
+}
+if (storageSetting.__modernTheme !== MODERN_THEME_VERSION) {
+  storageSetting = {
+    ...storageSetting,
+    theme: '#2f6fed',
+    sideTheme: 'theme-light',
+    navType: 1,
+    // TagsView 组件继续挂载以维持 keep-alive 缓存，视觉上由主题样式隐藏
+    tagsView: true,
+    __modernTheme: MODERN_THEME_VERSION
+  }
+  localStorage.setItem(LAYOUT_SETTING_KEY, JSON.stringify(storageSetting))
+}
 
 const useSettingsStore = defineStore(
   'settings',
   {
     state: () => ({
       title: '',
-      theme: storageSetting.theme || '#409EFF',
+      theme: storageSetting.theme || '#2f6fed',
       sideTheme: storageSetting.sideTheme || sideTheme,
       showSettings: showSettings,
       navType: storageSetting.navType === undefined ? navType : storageSetting.navType,

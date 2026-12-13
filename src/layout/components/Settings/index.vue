@@ -56,35 +56,38 @@
 
     <h3 class="drawer-title">系统布局配置</h3>
 
-    <div class="drawer-item">
-      <span>开启页签</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.tagsView" class="drawer-switch" />
-      </span>
-    </div>
+    <!-- 新主题已移除顶部页签栏，相关配置不再展示；TagsView 实例仍在后台维持缓存 -->
+    <div style="display: none">
+      <div class="drawer-item">
+        <span>开启页签</span>
+        <span class="comp-style">
+          <el-switch v-model="settingsStore.tagsView" class="drawer-switch" />
+        </span>
+      </div>
 
-    <div class="drawer-item">
-      <span>持久化标签页</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.tagsViewPersist" :disabled="!settingsStore.tagsView" @change="tagsViewPersistChange" class="drawer-switch" />
-      </span>
-    </div>
+      <div class="drawer-item">
+        <span>持久化标签页</span>
+        <span class="comp-style">
+          <el-switch v-model="settingsStore.tagsViewPersist" :disabled="!settingsStore.tagsView" @change="tagsViewPersistChange" class="drawer-switch" />
+        </span>
+      </div>
 
-    <div class="drawer-item">
-      <span>显示页签图标</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.tagsIcon" :disabled="!settingsStore.tagsView" class="drawer-switch" />
-      </span>
-    </div>
+      <div class="drawer-item">
+        <span>显示页签图标</span>
+        <span class="comp-style">
+          <el-switch v-model="settingsStore.tagsIcon" :disabled="!settingsStore.tagsView" class="drawer-switch" />
+        </span>
+      </div>
 
-    <div class="drawer-item">
-      <span>标签页样式</span>
-      <span class="comp-style">
-        <el-radio-group v-model="settingsStore.tagsViewStyle" :disabled="!settingsStore.tagsView" size="small">
-          <el-radio-button label="card">卡片</el-radio-button>
-          <el-radio-button label="chrome">谷歌</el-radio-button>
-        </el-radio-group>
-      </span>
+      <div class="drawer-item">
+        <span>标签页样式</span>
+        <span class="comp-style">
+          <el-radio-group v-model="settingsStore.tagsViewStyle" :disabled="!settingsStore.tagsView" size="small">
+            <el-radio-button label="card">卡片</el-radio-button>
+            <el-radio-button label="chrome">谷歌</el-radio-button>
+          </el-radio-group>
+        </span>
+      </div>
     </div>
 
     <div class="drawer-item">
@@ -139,7 +142,7 @@ const theme = ref(settingsStore.theme)
 const sideTheme = ref(settingsStore.sideTheme)
 const tagsViewPersist = ref(settingsStore.tagsViewPersist)
 const storeSettings = computed(() => settingsStore)
-const predefineColors = ref(["#409EFF", "#ff4500", "#ff8c00", "#ffd700", "#90ee90", "#00ced1", "#1e90ff", "#c71585"])
+const predefineColors = ref(["#2f6fed", "#409EFF", "#0071e3", "#34b37e", "#ff8c00", "#8b5cf6", "#1e90ff", "#6366f1"])
 
 /** 是否需要dynamicTitle */
 function dynamicTitleChange() {
@@ -201,7 +204,8 @@ function saveSetting() {
     "dynamicTitle": storeSettings.value.dynamicTitle,
     "footerVisible": storeSettings.value.footerVisible,
     "sideTheme": storeSettings.value.sideTheme,
-    "theme": storeSettings.value.theme
+    "theme": storeSettings.value.theme,
+    "__modernTheme": "modern-v2"
   }
   localStorage.setItem("layout-setting", JSON.stringify(layoutSetting))
   setTimeout(proxy.$modal.closeLoading(), 1000)

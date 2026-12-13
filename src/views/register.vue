@@ -160,30 +160,40 @@ getCode()
   justify-content: center;
   align-items: center;
   height: 100%;
-  background-image: url("../assets/images/login-background.jpg");
-  background-size: cover;
+  background: radial-gradient(circle at 18% 18%, #ffffff 0%, #eef3fb 38%, #e8edf6 68%, #f5f7fb 100%);
 }
 .title {
   margin: 0px auto 30px auto;
   text-align: center;
-  color: #707070;
+  color: #303444;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 1px;
 }
 
 .register-form {
-  border-radius: 6px;
+  border-radius: 18px;
   background: #ffffff;
-  width: 400px;
-  padding: 25px 25px 5px 25px;
+  width: 420px;
+  padding: 36px 34px 12px 34px;
+  box-shadow: 0 20px 60px rgba(31, 45, 70, 0.1), 0 2px 8px rgba(31, 45, 70, 0.04);
   .el-input {
-    height: 40px;
+    height: 44px;
     input {
-      height: 40px;
+      height: 44px;
     }
   }
   .input-icon {
-    height: 39px;
-    width: 14px;
+    height: 42px;
+    width: 15px;
     margin-left: 0px;
+  }
+  .el-button--primary {
+    height: 44px;
+    border-radius: 10px;
+    font-weight: 600;
+    letter-spacing: 4px;
+    box-shadow: 0 8px 20px rgba(47, 111, 237, 0.22);
   }
 }
 .register-tip {
@@ -207,7 +217,7 @@ getCode()
   bottom: 0;
   width: 100%;
   text-align: center;
-  color: #fff;
+  color: #9a9dab;
   font-family: Arial;
   font-size: 12px;
   letter-spacing: 1px;
