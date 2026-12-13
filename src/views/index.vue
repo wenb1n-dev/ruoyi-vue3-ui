@@ -1,13 +1,13 @@
 <template>
-  <div class="app-container dashboard">
+  <div class="app-container dashboard" v-loading="loading">
     <div class="dashboard-header">
       <div>
         <h2>数据概览</h2>
-        <p>{{ today }} · 欢迎回来，系统运行状态良好</p>
+        <p>{{ today }} · 数据实时取自系统后端</p>
       </div>
       <div class="header-actions">
-        <el-tag type="success" effect="light" round>系统正常</el-tag>
-        <el-button plain icon="Refresh" @click="refreshData">刷新数据</el-button>
+        <el-tag type="success" effect="light" round>{{ systemStatus }}</el-tag>
+        <el-button plain icon="Refresh" :loading="loading" @click="loadDashboard">刷新数据</el-button>
       </div>
     </div>
 
@@ -21,15 +21,10 @@
             </div>
             <div>
               <div class="kpi-label">{{ item.label }}</div>
-              <div class="kpi-value">
-                {{ item.value }}
-                <span :class="['kpi-trend', item.up ? 'trend-up' : 'trend-down']">
-                  {{ item.trend }}
-                </span>
-              </div>
+              <div class="kpi-value">{{ item.value }}</div>
             </div>
           </div>
-          <div class="kpi-foot">较昨日 {{ item.up ? '增长' : '下降' }}</div>
+          <div class="kpi-foot">{{ item.meta }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -40,7 +35,7 @@
         <el-card class="chart-card" shadow="never">
           <template #header>
             <div class="card-title">
-              <span>访问趋势</span>
+              <span>登录趋势</span>
               <el-tag size="small" effect="plain">近 7 天</el-tag>
             </div>
           </template>
@@ -50,7 +45,7 @@
       <el-col :xs="24" :lg="8">
         <el-card class="chart-card" shadow="never">
           <template #header>
-            <div class="card-title"><span>访问来源</span></div>
+            <div class="card-title"><span>登录浏览器分布</span></div>
           </template>
           <div ref="sourceRef" class="chart"></div>
         </el-card>
@@ -75,7 +70,7 @@
           </div>
           <div class="panel-foot">
             <el-icon><CircleCheck /></el-icon>
-            所有服务运行正常 · {{ lastUpdated }}
+            {{ serverSummary }}
           </div>
         </el-card>
       </el-col>
@@ -83,19 +78,16 @@
       <el-col :xs="24" :lg="16">
         <el-card class="panel-card" shadow="never">
           <template #header>
-            <div class="card-title">
-              <span>最近动态</span>
-              <el-button link type="primary" @click="refreshData">查看全部</el-button>
-            </div>
+            <div class="card-title"><span>最近操作</span></div>
           </template>
-          <el-table :data="activities" size="small" style="width: 100%">
+          <el-table :data="activities" size="small" style="width: 100%" v-loading="loading">
             <el-table-column prop="user" label="操作人" width="110" />
             <el-table-column prop="action" label="操作内容" />
-            <el-table-column prop="module" label="模块" width="120" />
+            <el-table-column prop="module" label="请求方式" width="105" />
             <el-table-column prop="time" label="时间" width="170" />
             <el-table-column label="状态" width="90">
               <template #default="scope">
-                <el-tag :type="scope.row.status === '成功' ? 'success' : 'warning'" size="small" effect="light" round>
+                <el-tag :type="scope.row.status === '成功' ? 'success' : 'danger'" size="small" effect="light" round>
                   {{ scope.row.status }}
                 </el-tag>
               </template>
@@ -109,7 +101,15 @@
 
 <script setup name="Index">
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
 import { User, Document, DataAnalysis, CircleCheck } from '@element-plus/icons-vue'
+import { listUser } from '@/api/system/user'
+import { listRole } from '@/api/system/role'
+import { list as listOnline } from '@/api/monitor/online'
+import { list as listLogininfor } from '@/api/monitor/logininfor'
+import { list as listOperlog } from '@/api/monitor/operlog'
+import { getServer } from '@/api/monitor/server'
+import { parseTime } from '@/utils/ruoyi'
 
 const today = new Date().toLocaleDateString('zh-CN', {
   year: 'numeric',
@@ -118,28 +118,109 @@ const today = new Date().toLocaleDateString('zh-CN', {
   weekday: 'long'
 })
 
-const lastUpdated = ref(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }))
+const loading = ref(false)
+const systemStatus = ref('检测中')
+const lastUpdated = ref('')
 
-const kpis = [
-  { label: '今日访问', value: '12,846', trend: '+8.2%', up: true, icon: DataAnalysis, bg: '#eaf1ff', color: '#2f6fed' },
-  { label: '新增用户', value: '328', trend: '+12.5%', up: true, icon: User, bg: '#e8f7ee', color: '#1a7f37' },
-  { label: '业务数据', value: '9,642', trend: '+3.6%', up: true, icon: Document, bg: '#fff5e5', color: '#a86a12' },
-  { label: '异常告警', value: '3', trend: '-2.1%', up: false, icon: CircleCheck, bg: '#ffecea', color: '#c92a2a' }
-]
+const stats = reactive({
+  users: 0,
+  roles: 0,
+  online: 0,
+  todayLogin: 0,
+  todaySuccess: 0,
+  todayFail: 0
+})
 
-const resources = [
-  { name: 'CPU 使用率', value: 32, color: '#2f6fed' },
-  { name: '内存占用', value: 58, color: '#34b37e' },
-  { name: '磁盘空间', value: 71, color: '#ff9500' }
-]
+const serverInfo = ref({})
+const activities = ref([])
+const trendData = ref({ days: [], success: [], fail: [] })
+const browserData = ref([])
 
-const activities = [
-  { user: 'admin', action: '登录系统', module: '系统管理', time: '2026-12-13 13:42', status: '成功' },
-  { user: 'ly', action: '新增用户「test」', module: '用户管理', time: '2026-12-13 11:08', status: '成功' },
-  { user: 'admin', action: '修改角色权限', module: '角色管理', time: '2026-12-13 09:35', status: '成功' },
-  { user: 'system', action: '定时任务执行', module: '系统监控', time: '2026-12-13 08:00', status: '成功' },
-  { user: 'ly', action: '导出数据失败', module: '系统工具', time: '2026-12-12 17:22', status: '失败' }
-]
+const kpis = computed(() => [
+  { label: '用户总数', value: stats.users, meta: '系统注册用户', icon: User, bg: '#eaf1ff', color: '#2f6fed' },
+  { label: '角色总数', value: stats.roles, meta: '已配置角色', icon: Document, bg: '#e8f7ee', color: '#1a7f37' },
+  { label: '在线用户', value: stats.online, meta: '当前在线会话', icon: CircleCheck, bg: '#fff5e5', color: '#a86a12' },
+  {
+    label: '今日登录',
+    value: stats.todayLogin,
+    meta: `成功 ${stats.todaySuccess} · 失败 ${stats.todayFail}`,
+    icon: DataAnalysis,
+    bg: '#f1f3f8',
+    color: '#6366f1'
+  }
+])
+
+const resources = computed(() => {
+  const data = serverInfo.value
+  if (!data || !data.cpu) return []
+  const disk = (data.sysFiles || []).find(item => item.dirName === '/') || (data.sysFiles || [])[0]
+  return [
+    { name: 'CPU 使用率', value: Math.round(Number(data.cpu.used) || 0), color: '#2f6fed' },
+    { name: '物理内存', value: Math.round(Number(data.mem?.usage) || 0), color: '#34b37e' },
+    { name: 'JVM 内存', value: Math.round(Number(data.jvm?.usage) || 0), color: '#8b5cf6' },
+    { name: '系统磁盘', value: Math.round(Number(disk?.usage) || 0), color: '#ff9500' }
+  ]
+})
+
+const serverSummary = computed(() => {
+  const data = serverInfo.value
+  if (!data || !data.sys) return '服务状态检测中'
+  return `${data.sys.osName || '未知系统'} · ${data.cpu?.cpuNum || 0} 核 CPU · 运行 ${data.jvm?.runTime || '-'}`
+})
+
+function formatDay(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+async function safeCall(fn, fallback) {
+  try {
+    return await fn()
+  } catch (e) {
+    return fallback
+  }
+}
+
+function buildTrend(rows) {
+  const days = []
+  const now = new Date()
+  for (let i = 6; i >= 0; i--) {
+    const date = new Date(now)
+    date.setDate(date.getDate() - i)
+    days.push(formatDay(date))
+  }
+
+  const success = days.map(() => 0)
+  const fail = days.map(() => 0)
+  rows.forEach(row => {
+    const day = parseTime(row.loginTime, '{y}-{m}-{d}')
+    const index = days.indexOf(day)
+    if (index === -1) return
+    if (String(row.status) === '0') success[index] += 1
+    else fail[index] += 1
+  })
+  trendData.value = { days, success, fail }
+}
+
+function buildBrowserDistribution(rows) {
+  const counter = {}
+  rows.forEach(row => {
+    const name = String(row.browser || '其他').split(' ')[0] || '其他'
+    counter[name] = (counter[name] || 0) + 1
+  })
+  const colors = ['#2f6fed', '#34b37e', '#ff9500', '#8b5cf6', '#c8cdd8']
+  const entries = Object.entries(counter).sort((a, b) => b[1] - a[1])
+  const top = entries.slice(0, 4)
+  const rest = entries.slice(4).reduce((sum, item) => sum + item[1], 0)
+  if (rest > 0) top.push(['其他', rest])
+  browserData.value = top.map(([name, value], index) => ({
+    name,
+    value,
+    itemStyle: { color: colors[index % colors.length] }
+  }))
+}
 
 const visitRef = ref(null)
 const sourceRef = ref(null)
@@ -147,10 +228,22 @@ let visitChart = null
 let sourceChart = null
 let resizeObserver = null
 
-function renderCharts() {
+function initCharts() {
   if (!visitRef.value || !sourceRef.value) return
-
   visitChart = echarts.init(visitRef.value)
+  sourceChart = echarts.init(sourceRef.value)
+  resizeObserver = new ResizeObserver(() => {
+    visitChart?.resize()
+    sourceChart?.resize()
+  })
+  resizeObserver.observe(visitRef.value)
+  resizeObserver.observe(sourceRef.value)
+  updateCharts()
+}
+
+function updateCharts() {
+  if (!visitChart || !sourceChart) return
+
   visitChart.setOption({
     grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
     tooltip: { trigger: 'axis', backgroundColor: '#ffffff', borderColor: '#e6eaf1', textStyle: { color: '#303444' } },
@@ -158,85 +251,122 @@ function renderCharts() {
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+      data: trendData.value.days,
       axisLine: { lineStyle: { color: '#e6eaf1' } },
       axisTick: { show: false },
-      axisLabel: { color: '#8a90a0' }
+      axisLabel: { color: '#8a90a0', fontSize: 11 }
     },
     yAxis: {
       type: 'value',
+      minInterval: 1,
       splitLine: { lineStyle: { color: '#f0f2f6' } },
       axisLabel: { color: '#8a90a0' }
     },
     series: [
       {
-        name: '访问量',
+        name: '登录成功',
         type: 'line',
         smooth: true,
         showSymbol: false,
-        data: [1200, 1800, 1500, 2400, 2100, 2900, 2600],
+        data: trendData.value.success,
         lineStyle: { width: 3, color: '#2f6fed' },
         areaStyle: { color: 'rgba(47,111,237,0.13)' }
       },
       {
-        name: '新增用户',
+        name: '登录失败',
         type: 'line',
         smooth: true,
         showSymbol: false,
-        data: [80, 120, 95, 160, 140, 210, 180],
-        lineStyle: { width: 2, color: '#34b37e' },
-        areaStyle: { color: 'rgba(52,179,126,0.08)' }
+        data: trendData.value.fail,
+        lineStyle: { width: 2, color: '#c92a2a' },
+        areaStyle: { color: 'rgba(201,42,42,0.06)' }
       }
     ]
-  })
+  }, true)
 
-  sourceChart = echarts.init(sourceRef.value)
+  const total = browserData.value.reduce((sum, item) => sum + item.value, 0)
   sourceChart.setOption({
     tooltip: { trigger: 'item', backgroundColor: '#ffffff', borderColor: '#e6eaf1', textStyle: { color: '#303444' } },
     title: {
-      text: '12,846',
-      subtext: '总访问量',
+      text: String(total),
+      subtext: '登录次数',
       left: 'center',
       top: '38%',
       textStyle: { color: '#252a38', fontSize: 22, fontWeight: 600 },
       subtextStyle: { color: '#8a90a0', fontSize: 12 }
     },
+    legend: {
+      bottom: 0,
+      icon: 'circle',
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { color: '#8a90a0', fontSize: 11 }
+    },
     series: [
       {
         type: 'pie',
-        radius: ['62%', '82%'],
-        center: ['50%', '52%'],
+        radius: ['55%', '75%'],
+        center: ['50%', '46%'],
         avoidLabelOverlap: false,
         label: { show: false },
         labelLine: { show: false },
         itemStyle: { borderColor: '#fff', borderWidth: 3, borderRadius: 6 },
-        data: [
-          { value: 5840, name: '直接访问', itemStyle: { color: '#2f6fed' } },
-          { value: 3210, name: '搜索引擎', itemStyle: { color: '#34b37e' } },
-          { value: 2050, name: '外部链接', itemStyle: { color: '#ff9500' } },
-          { value: 1746, name: '其他', itemStyle: { color: '#c8cdd8' } }
-        ]
+        data: browserData.value
       }
     ]
-  })
-
-  resizeObserver = new ResizeObserver(() => {
-    visitChart?.resize()
-    sourceChart?.resize()
-  })
-  resizeObserver.observe(visitRef.value)
-  resizeObserver.observe(sourceRef.value)
+  }, true)
 }
 
-function refreshData() {
-  lastUpdated.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-  visitChart?.dispose()
-  sourceChart?.dispose()
-  renderCharts()
+async function loadDashboard() {
+  loading.value = true
+  try {
+    const [userRes, roleRes, onlineRes, loginRes, operRes, serverRes] = await Promise.all([
+      safeCall(() => listUser({ pageNum: 1, pageSize: 1 }), { total: 0 }),
+      safeCall(() => listRole({ pageNum: 1, pageSize: 1 }), { total: 0 }),
+      safeCall(() => listOnline({ pageNum: 1, pageSize: 1 }), { total: 0 }),
+      safeCall(() => listLogininfor({ pageNum: 1, pageSize: 1000 }), { rows: [], total: 0 }),
+      safeCall(() => listOperlog({ pageNum: 1, pageSize: 6 }), { rows: [] }),
+      safeCall(() => getServer(), {})
+    ])
+
+    const loginRows = loginRes.rows || []
+    const todayKey = formatDay(new Date())
+    const todayRows = loginRows.filter(row => parseTime(row.loginTime, '{y}-{m}-{d}') === todayKey)
+
+    stats.users = userRes.total || 0
+    stats.roles = roleRes.total || 0
+    stats.online = onlineRes.total || 0
+    stats.todayLogin = todayRows.length
+    stats.todaySuccess = todayRows.filter(row => String(row.status) === '0').length
+    stats.todayFail = todayRows.filter(row => String(row.status) !== '0').length
+
+    serverInfo.value = serverRes.data || {}
+    systemStatus.value = serverRes.code === 200 ? '系统正常' : '检测中'
+
+    activities.value = (operRes.rows || []).map(row => ({
+      user: row.operName || '-',
+      action: row.title || row.operUrl || '-',
+      module: row.requestMethod || '-',
+      time: parseTime(row.operTime),
+      status: Number(row.status) === 0 ? '成功' : '失败'
+    }))
+
+    buildTrend(loginRows)
+    buildBrowserDistribution(loginRows)
+    updateCharts()
+    lastUpdated.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  } catch (e) {
+    ElMessage.error('数据加载失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(() => {
-  nextTick(renderCharts)
+  nextTick(() => {
+    initCharts()
+    loadDashboard()
+  })
 })
 
 onBeforeUnmount(() => {
@@ -313,20 +443,6 @@ onBeforeUnmount(() => {
   font-size: 23px;
   font-weight: 650;
   line-height: 1.2;
-}
-
-.kpi-trend {
-  margin-left: 6px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.trend-up {
-  color: #1a7f37;
-}
-
-.trend-down {
-  color: #c92a2a;
 }
 
 .kpi-foot {
